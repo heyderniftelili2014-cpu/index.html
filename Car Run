@@ -1,0 +1,396 @@
+```html
+<!DOCTYPE html>
+<html lang="az">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>3D Avto Yarış - Heydar Edition</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" onerror="window.__threeLoadFailed = true;"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=Orbitron:wght@700;900&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #090d16;
+      color: #f8fafc;
+    }
+
+    .font-speed {
+      font-family: 'Orbitron', monospace;
+    }
+
+    #game-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+    }
+
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+    }
+
+    @keyframes playPulse {
+      0%, 100% {
+        transform: scale(1);
+        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.65), 0 16px 32px rgba(16, 185, 129, 0.45);
+      }
+      50% {
+        transform: scale(1.06);
+        box-shadow: 0 0 0 14px rgba(16, 185, 129, 0), 0 20px 40px rgba(16, 185, 129, 0.6);
+      }
+    }
+
+    .play-btn {
+      animation: playPulse 2.1s infinite ease-in-out;
+    }
+
+    .car-pedal {
+      position: relative;
+      background: linear-gradient(155deg, #e5e7eb 0%, #9ca3af 45%, #4b5563 100%);
+      border: 2.5px solid #111827;
+      box-shadow:
+        0 10px 18px rgba(0, 0, 0, 0.65),
+        inset 0 2px 3px rgba(255, 255, 255, 0.75);
+      transition: transform 0.07s ease, box-shadow 0.07s ease, filter 0.07s ease;
+      touch-action: none;
+    }
+
+    .car-pedal.active-pedal {
+      transform: translateY(5px) scale(0.96);
+      box-shadow:
+        0 3px 6px rgba(0, 0, 0, 0.75),
+        inset 0 1px 2px rgba(255, 255, 255, 0.45);
+      filter: brightness(0.88);
+    }
+
+    .pedal-rib {
+      width: 78%;
+      height: 8px;
+      border-radius: 4px;
+      background: #111827;
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.9), 0 1px 0 rgba(255, 255, 255, 0.25);
+    }
+
+    #steering-area {
+      touch-action: none;
+    }
+
+    #steering-wheel {
+      will-change: transform;
+      filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.72));
+    }
+
+    #shop-list::-webkit-scrollbar {
+      width: 6px;
+    }
+    #shop-list::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.5);
+      border-radius: 999px;
+    }
+    #shop-list::-webkit-scrollbar-thumb {
+      background: rgba(245, 158, 11, 0.7);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D Canvas -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Fallback if Three.js CDN could not load -->
+  <div id="webgl-fallback" class="hidden fixed inset-0 z-[100] bg-slate-950/95 flex items-center justify-center p-6 text-center">
+    <div class="glass-panel max-w-md w-full rounded-3xl p-6 border border-rose-500/40">
+      <div class="text-4xl mb-3">⚠️</div>
+      <h2 class="text-xl font-black mb-2">3D Mühərrik Yüklənmədi</h2>
+      <p class="text-sm text-slate-300 mb-5">İnternet bağlantısını yoxlayın və səhifəni yenidən yükləyin.</p>
+      <button type="button" onclick="window.location.reload()" class="w-full py-3 rounded-2xl bg-amber-500 text-slate-950 font-black cursor-pointer">
+        Yenidən Yüklə
+      </button>
+    </div>
+  </div>
+
+  <!-- Toast Banner -->
+  <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-[90] pointer-events-none opacity-0 -translate-y-2 transition-all duration-200">
+    <div class="glass-panel px-5 py-3 rounded-2xl border border-amber-400/50 flex items-center gap-2.5 text-sm sm:text-base font-extrabold text-amber-300 whitespace-nowrap">
+      <span id="toast-icon">✨</span>
+      <span id="toast-message">Mesaj</span>
+    </div>
+  </div>
+
+  <!-- ==================== START SCREEN ==================== -->
+  <section id="start-screen" class="fixed inset-0 z-20 flex flex-col justify-between p-4 sm:p-6 pointer-events-none">
+    <!-- Top Bar -->
+    <div class="flex items-start justify-between gap-3 w-full">
+      <div class="flex flex-col gap-2 pointer-events-auto">
+        <div class="glass-panel px-4 py-2.5 rounded-2xl flex items-center gap-3 border border-amber-400/35">
+          <svg class="w-7 h-7 sm:w-8 sm:h-8 shrink-0" viewBox="0 0 36 36">
+            <circle cx="18" cy="18" r="16" fill="#f59e0b" stroke="#fef08a" stroke-width="2.5" />
+            <circle cx="18" cy="18" r="11" fill="none" stroke="#b45309" stroke-width="1.5" />
+            <text x="18" y="23" text-anchor="middle" fill="#fffbeb" font-weight="900" font-size="14">C</text>
+          </svg>
+          <div>
+            <div class="text-[10px] uppercase tracking-wider text-slate-300 font-bold">Coin Balansı</div>
+            <div id="start-coins" class="text-lg sm:text-xl font-black text-amber-400 leading-tight">0</div>
+          </div>
+        </div>
+
+        <div id="creator-badge" class="hidden px-3 py-1 rounded-xl bg-gradient-to-r from-fuchsia-600 to-purple-600 text-[11px] font-black tracking-wide text-center shadow-lg">
+          👑 YARADICI REJİMİ AKTİVDİR (∞)
+        </div>
+      </div>
+
+      <!-- Center Selected Car Info -->
+      <div class="hidden md:flex flex-col items-center glass-panel px-6 py-2.5 rounded-2xl">
+        <span class="text-[10px] uppercase tracking-widest text-amber-300 font-extrabold">Seçilmiş Maşın</span>
+        <span id="start-car-name-desktop" class="text-lg font-black text-white">Hyundai</span>
+        <span class="text-xs text-emerald-400 font-bold">Ən yaxşı məsafə: <span id="start-best-desktop">0</span> m</span>
+      </div>
+
+      <!-- Sound Toggle -->
+      <button id="btn-sound" type="button" aria-label="Səs" class="pointer-events-auto glass-panel w-12 h-12 rounded-2xl flex items-center justify-center hover:bg-slate-800/90 active:scale-95 transition cursor-pointer">
+        <span id="sound-on-icon" class="text-xl">🔊</span>
+        <span id="sound-off-icon" class="text-xl hidden">🔇</span>
+      </button>
+    </div>
+
+    <!-- Mobile Selected Car Pill -->
+    <div class="md:hidden self-center glass-panel px-4 py-1.5 rounded-full text-xs font-bold flex items-center gap-2 pointer-events-auto">
+      <span class="text-slate-300">Maşın:</span>
+      <span id="start-car-name-mobile" class="text-amber-300 font-black">Hyundai</span>
+      <span class="text-slate-500">•</span>
+      <span class="text-emerald-400">Rekord: <span id="start-best-mobile">0</span>m</span>
+    </div>
+
+    <!-- Middle Area: PLAY Center, SHOP + CODE Right -->
+    <div class="relative w-full flex-1 flex items-center justify-center">
+      <!-- Center PLAY Button -->
+      <div class="flex flex-col items-center pointer-events-auto z-10">
+        <div class="text-xs sm:text-sm font-extrabold uppercase tracking-[0.22em] text-amber-300 mb-2 drop-shadow">
+          3D AVTO YARIŞ
+        </div>
+        <button id="btn-play" type="button" aria-label="Oyuna Başla" class="play-btn w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-gradient-to-br from-emerald-400 via-emerald-500 to-teal-700 border-4 border-white flex items-center justify-center cursor-pointer active:scale-95 transition">
+          <svg class="w-12 h-12 sm:w-14 sm:h-14 text-white ml-1.5" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M8 5.14v13.72a1 1 0 0 0 1.52.86l11.14-6.86a1 1 0 0 0 0-1.72L9.52 4.28A1 1 0 0 0 8 5.14Z" />
+          </svg>
+        </button>
+        <span class="mt-3 px-4 py-1 rounded-full bg-slate-950/75 border border-white/15 text-xs sm:text-sm font-black uppercase tracking-wider text-white">
+          PLAY
+        </span>
+      </div>
+
+      <!-- Right Column: SHOP and CODE directly below SHOP -->
+      <div class="absolute right-0 top-1/2 -translate-y-1/2 flex flex-col gap-3 pointer-events-auto z-20">
+        <button id="btn-open-shop" type="button" class="glass-panel hover:border-amber-400/70 px-3.5 py-3 sm:px-5 sm:py-3.5 rounded-2xl flex flex-col sm:flex-row items-center gap-1.5 sm:gap-3 border border-amber-400/40 active:scale-95 transition cursor-pointer">
+          <span class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center text-xl shadow">🛒</span>
+          <div class="text-center sm:text-left">
+            <div class="text-xs sm:text-sm font-black tracking-wide text-amber-300">SHOP</div>
+            <div class="hidden sm:block text-[11px] text-slate-300">9 Maşın</div>
+          </div>
+        </button>
+
+        <button id="btn-open-code" type="button" class="glass-panel hover:border-indigo-400/70 px-3.5 py-3 sm:px-5 sm:py-3.5 rounded-2xl flex flex-col sm:flex-row items-center gap-1.5 sm:gap-3 border border-indigo-400/40 active:scale-95 transition cursor-pointer">
+          <span class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-700 flex items-center justify-center text-xl shadow">🔑</span>
+          <div class="text-center sm:text-left">
+            <div class="text-xs sm:text-sm font-black tracking-wide text-indigo-300">CODE</div>
+            <div class="hidden sm:block text-[11px] text-slate-300">Kod daxil et</div>
+          </div>
+        </button>
+      </div>
+    </div>
+
+    <!-- Bottom Tip -->
+    <div class="text-center text-[11px] sm:text-xs text-slate-200/85 bg-slate-950/55 self-center px-4 py-1.5 rounded-full">
+      Sol altda direksiyon ilə dön • Sağ altda uzun pedalla sürəti artır, qısa pedalla azalt
+    </div>
+  </section>
+
+  <!-- ==================== GAMEPLAY HUD & CONTROLS ==================== -->
+  <section id="game-hud" class="hidden fixed inset-0 z-20 flex-col justify-between p-3 sm:p-5 pointer-events-none">
+    <!-- Top HUD -->
+    <div class="flex items-center justify-between gap-2 w-full flex-wrap">
+      <div class="flex items-center gap-2 sm:gap-3 pointer-events-auto">
+        <div class="glass-panel px-3.5 py-2 rounded-2xl flex items-center gap-2">
+          <span class="text-[11px] uppercase font-bold text-slate-400">Məsafə</span>
+          <span id="hud-distance" class="font-speed text-base sm:text-xl font-black text-white">0 m</span>
+        </div>
+
+        <div class="glass-panel px-3.5 py-2 rounded-2xl flex items-center gap-2 border border-amber-400/35">
+          <span class="text-base">🪙</span>
+          <span id="hud-coins" class="font-speed text-base sm:text-xl font-black text-amber-400">0</span>
+        </div>
+
+        <div class="glass-panel px-3.5 py-2 rounded-2xl flex items-center gap-2 border border-sky-400/35">
+          <span class="text-[11px] uppercase font-bold text-sky-300">Vaxt</span>
+          <span id="hud-timer" class="font-speed text-base sm:text-xl font-black text-white">60s</span>
+        </div>
+      </div>
+
+      <!-- Speedometer -->
+      <div class="glass-panel px-4 py-1.5 rounded-2xl flex items-baseline gap-1.5 border border-emerald-400/40">
+        <span id="hud-speed" class="font-speed text-xl sm:text-2xl font-black text-emerald-400">0</span>
+        <span class="text-[10px] sm:text-xs font-extrabold text-slate-300">KM/S</span>
+      </div>
+
+      <!-- Exit to Start Screen -->
+      <button id="btn-hud-home" type="button" aria-label="Ana Ekrana Qayıt" class="pointer-events-auto glass-panel hover:bg-rose-600/40 px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm font-black text-white active:scale-95 transition cursor-pointer">
+        Çıxış
+      </button>
+    </div>
+
+    <!-- Bottom Driving Controls -->
+    <div class="flex items-end justify-between w-full pb-1 sm:pb-2">
+      <!-- Steering Wheel -->
+      <div id="steering-area" class="pointer-events-auto relative w-36 h-36 sm:w-44 sm:h-44 flex items-center justify-center cursor-grab active:cursor-grabbing">
+        <div id="steering-wheel" class="w-full h-full flex items-center justify-center">
+          <svg viewBox="0 0 220 220" class="w-full h-full">
+            <defs>
+              <radialGradient id="leatherGrad" cx="50%" cy="50%" r="50%">
+                <stop offset="72%" stop-color="#1f2937" />
+                <stop offset="92%" stop-color="#111827" />
+                <stop offset="100%" stop-color="#030712" />
+              </radialGradient>
+              <linearGradient id="alloyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#f8fafc" />
+                <stop offset="55%" stop-color="#94a3b8" />
+                <stop offset="100%" stop-color="#475569" />
+              </linearGradient>
+            </defs>
+            <circle cx="110" cy="110" r="92" fill="none" stroke="url(#leatherGrad)" stroke-width="24" />
+            <circle cx="110" cy="110" r="92" fill="none" stroke="#334155" stroke-width="22" stroke-dasharray="5 3" opacity="0.32" />
+            <rect x="104" y="6" width="12" height="16" rx="3" fill="#ef4444" />
+            <polygon points="26,102 80,105 80,122 28,125" fill="url(#alloyGrad)" stroke="#0f172a" stroke-width="2" />
+            <polygon points="194,102 140,105 140,122 192,125" fill="url(#alloyGrad)" stroke="#0f172a" stroke-width="2" />
+            <polygon points="94,134 103,134 99,192 86,189" fill="url(#alloyGrad)" stroke="#0f172a" stroke-width="2" />
+            <polygon points="126,134 117,134 121,192 134,189" fill="url(#alloyGrad)" stroke="#0f172a" stroke-width="2" />
+            <circle cx="110" cy="115" r="32" fill="#0f172a" stroke="#64748b" stroke-width="3" />
+            <circle cx="110" cy="115" r="22" fill="#1e293b" stroke="#cbd5e1" stroke-width="1.5" />
+            <text x="110" y="119" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="900" font-family="Orbitron">GT</text>
+          </svg>
+        </div>
+      </div>
+
+      <!-- Pedals: Short Brake Pedal + Long Gas Pedal -->
+      <div class="pointer-events-auto flex items-end gap-3 sm:gap-5 pr-1 sm:pr-2">
+        <!-- Short Pedal (Qısa Pedal - Sürəti Azaldır) -->
+        <div class="flex flex-col items-center">
+          <button id="pedal-brake" type="button" aria-label="Qısa Pedal - Sürəti Azalt" class="car-pedal w-16 h-20 sm:w-20 sm:h-24 rounded-xl flex flex-col items-center justify-evenly py-2 cursor-pointer">
+            <span class="pedal-rib"></span>
+            <span class="pedal-rib"></span>
+            <span class="pedal-rib"></span>
+            <span class="pedal-rib"></span>
+          </button>
+          <span class="mt-1.5 px-2 py-0.5 rounded bg-slate-950/80 text-[10px] font-black uppercase tracking-wider text-rose-300">
+            Qısa Pedal
+          </span>
+        </div>
+
+        <!-- Long Pedal (Uzun Pedal - Sürəti Artırır) -->
+        <div class="flex flex-col items-center">
+          <button id="pedal-gas" type="button" aria-label="Uzun Pedal - Sürəti Artır" class="car-pedal w-14 h-32 sm:w-16 sm:h-40 rounded-t-2xl rounded-b-xl flex flex-col items-center justify-evenly py-2.5 cursor-pointer">
+            <span class="pedal-rib"></span>
+            <span class="pedal-rib"></span>
+            <span class="pedal-rib"></span>
+            <span class="pedal-rib"></span>
+            <span class="pedal-rib"></span>
+            <span class="pedal-rib"></span>
+          </button>
+          <span class="mt-1.5 px-2.5 py-0.5 rounded bg-slate-950/80 text-[10px] font-black uppercase tracking-wider text-emerald-300">
+            Uzun Pedal
+          </span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SHOP MODAL ==================== -->
+  <div id="shop-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md items-center justify-center p-3 sm:p-6 pointer-events-auto">
+    <div class="glass-panel w-full max-w-4xl max-h-[88vh] rounded-3xl flex flex-col overflow-hidden border border-amber-400/40">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-white/10 bg-slate-900/75">
+        <div>
+          <h2 class="text-lg sm:text-xl font-black text-white">🛒 MAŞIN MAĞAZASI (SHOP)</h2>
+          <p class="text-xs text-slate-300">Başlanğıc maşını Hyundai-dır. Digər maşınları coin ilə al və seç.</p>
+        </div>
+        <div class="flex items-center gap-3">
+          <div class="px-3.5 py-1.5 rounded-xl bg-slate-800 border border-amber-400/40 text-sm font-black text-amber-400">
+            🪙 <span id="shop-coins">0</span>
+          </div>
+          <button id="btn-close-shop" type="button" aria-label="Mağazanı Bağla" class="w-10 h-10 rounded-xl bg-slate-800 hover:bg-rose-600 text-white font-black flex items-center justify-center cursor-pointer transition">
+            ✕
+          </button>
+        </div>
+      </div>
+
+      <div id="shop-list" class="p-4 sm:p-5 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5"></div>
+    </div>
+  </div>
+
+  <!-- ==================== CODE MODAL ==================== -->
+  <div id="code-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md items-center justify-center p-4 pointer-events-auto">
+    <div class="glass-panel w-full max-w-md rounded-3xl p-6 border border-indigo-400/50 relative">
+      <button id="btn-close-code" type="button" aria-label="Kod Pəncərəsini Bağla" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-rose-600 text-white font-black flex items-center justify-center absolute top-4 right-4 cursor-pointer transition">
+        ✕
+      </button>
+
+      <div class="flex items-center gap-3 mb-4">
+        <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-700 flex items-center justify-center text-2xl">
+          🔑
+        </div>
+        <div>
+          <h2 class="text-lg sm:text-xl font-black text-white">YARADICI KODU</h2>
+          <p class="text-xs text-slate-300">Kodu daxil et və bütün maşınları + sınırsız coin aç</p>
+        </div>
+      </div>
+
+      <form id="code-form" class="space-y-4">
+        <div>
+          <label for="code-input" class="block text-xs font-extrabold uppercase tracking-wider text-indigo-300 mb-1.5">
+            Kodu bura yazın
+          </label>
+          <input
+            id="code-input"
+            type="text"
+            autocomplete="off"
+            placeholder="Kodu bura yazın..."
+            class="w-full px-4 py-3.5 rounded-2xl bg-slate-900/95 border-2 border-indigo-500/50 focus:border-amber-400 focus:outline-none text-white font-bold text-base placeholder-slate-500"
+          />
+        </div>
+        <button id="btn-submit-code" type="submit" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-indigo-500 via-purple-600 to-pink-600 hover:brightness-110 active:scale-98 text-white font-black tracking-wide shadow-lg cursor-pointer transition">
+          TƏSDİQLƏ
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== CONTINUE / TIME UP MODAL (5 COIN) ==================== -->
+  <div id="continue-modal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md items-center justify-center p-4 pointer-events-auto">
+    <div class="glass-panel w-full max-w-md rounded-3xl p-6 text-center border-2 border-amber-400/50">
+      <div class="w-16 h-16 mx-auto mb-3 rounded-full bg-amber-500/20 border-2 border-amber-400 flex items-center justify-center text-3xl">
+        ⏱️
+      </div>
+      <h2 class="text-2xl font-black text-white mb-1">ZAMAN BİTDİ!</h2>
+      <p class="text-xs sm:text-sm text-slate-300 mb-4">
+        5 Coin verərək vaxt bitənə qədər sürüşü davam etdirə bilərsən!
+      </p>
+
+      <div class="grid grid-cols-3 gap-2 mb-4 bg-sla
